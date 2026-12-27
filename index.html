@@ -243,7 +243,7 @@ function drawCalendar(month,list,holidays,logo,title,note){
   g.fillStyle='#1b1c3d';F(30,day.length||match?700:400);g.fillText(i,x+w/2,y+(day.length||match?38:80));
   if(match){F(32,700);g.fillText('比賽日',x+w/2,y+84,w-12);cup(g,x+w/2-18,y+94)}
   else if(day.length){const s=day[0],t=v=>v.endsWith(':00')?String(+v.slice(0,2)):v.replace(/^0/,'');
-   F(32,700);g.fillText(s.short+(wait?'?':day.length>1?'+':''),x+w/2,y+84,w-12);F(24);g.fillText(`${t(s.start)}–${t(s.end)}`,x+w/2,y+120,w-12)}}
+   F(32,700);g.fillText(s.short+(day.length>1?'+':''),x+w/2,y+84,w-12);F(24);g.fillText(`${t(s.start)}–${t(s.end)}`,x+w/2,y+120,w-12)}}
  g.textAlign='left';F(24);g.fillStyle='#625e85';g.fillText(note,36,H-36);
  return c}
 
