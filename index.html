@@ -28,6 +28,8 @@ label{display:grid;gap:2px;font-size:13px;color:var(--mute)}label input,label se
 #sharebar>*{padding:8px 2px;width:100%;white-space:nowrap}#sharebar select{padding-left:8px}
 #cal button.match{background:#ffd978;border-color:#e8b83f;color:#1b1c3d;font-weight:700}#cal button.match.pick{border-color:var(--ink)}
 #count{text-align:center;padding:8px 14px;font-size:15px}#count b{font-size:24px;margin:0 4px;color:var(--ink)}
+.chev{flex:none;border:0;background:none;box-shadow:none;padding:0;min-height:0;width:28px;height:28px;display:grid;place-items:center}[data-tog]{cursor:pointer}.head{display:flex;align-items:center;justify-content:space-between;gap:8px}.head h3{min-width:0}.mine{margin-left:auto}
+.vline{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px}.vline>div:first-child{min-width:0}.venue{margin-top:10px}.venue+.venue{border-top:2px dashed #d5c6ee;padding-top:10px}
 .s.mini{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;min-width:0}.s.mini>div:first-child{min-width:0}.s.mini a{color:inherit;text-underline-offset:3px}.mine{flex:none;font-weight:700;white-space:nowrap}
 #months{margin:0 auto}#months button{padding:6px 22px}#tip{display:inline-block;padding:2px 7px;border-radius:99px;background:var(--court);color:#1b1c3d;font-size:16px;font-weight:700;white-space:nowrap}#tip[hidden]{display:none}
 .badge{display:inline-block;font-size:12px;font-weight:700;line-height:1.5;padding:0 8px;border-radius:99px;border:2px solid var(--court);vertical-align:2px;white-space:nowrap}.badge.on{background:var(--court);color:#1b1c3d}.badge.wait{border-style:dashed}.badge.off{border-color:var(--mute);color:var(--mute)}
@@ -119,9 +121,10 @@ const FEE={'板城輕鬆玩':'285 元/人','蘆洲輕鬆玩（輕鬆玩心流運
 const COINIC='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="#1f2150" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:calc(.36em - 8px)"><circle cx="12" cy="12" r="10" fill="#ffd978"/><path d="M14.800 8.800c-.6-1-1.6-1.400-2.800-1.400-1.600 0-2.700.8-2.700 2.100 0 3 5.600 1.700 5.600 4.800 0 1.400-1.200 2.300-2.900 2.300-1.300 0-2.400-.5-3-1.500M12 5.500v13"/></svg>';
 const near=p=>FEE[p]?` <span style="font-size:13px;white-space:nowrap">（${COINIC}${FEE[p]}）</span>`:''; // 費用接在場館名稱後面
 // 成團狀態：wait 待定、on 已成團、off 沒成團；沒設定時，免費場地算已成團，付費場地算待定
-// 同一天有兩個以上場地（且都還沒取消）就是「投票」，在宜蓁決定前都算待定
-const isVote=L=>L.filter(x=>x.status!=='off').length>1&&L.some(x=>!x.status||x.status==='wait');
-const stat=x=>x.status||(isVote(sessions.filter(y=>y.date===x.date))||(FEE[x.place]&&FEE[x.place]!=='免費')?'wait':'on');
+// 同一天有兩個以上場地（且都還沒取消）就是「投票」，在宜蓁決定前都算待定；決定後月曆只顯示成團的那場
+const isVote=L=>L.filter(x=>x.status!=='off').length>1&&!L.some(x=>x.status==='on');
+const lost=x=>x.status!=='on'&&sessions.some(y=>y.date===x.date&&y.status==='on'); // 同一天別場已成團
+const stat=x=>lost(x)?'off':x.status||(isVote(sessions.filter(y=>y.date===x.date))||(FEE[x.place]&&FEE[x.place]!=='免費')?'wait':'on');
 const STAT={wait:'待定',on:'已成團',off:'沒成團'};
 const badge=x=>`<span class="badge ${stat(x)}">${STAT[stat(x)]}</span>`;
 const dayStat=L=>['on','wait','off'].find(k=>L.some(x=>stat(x)===k));
@@ -135,7 +138,7 @@ const vkey=v=>'v'+[...v].map(c=>c.codePointAt(0).toString(36)).join('-').slice(0
 const note=t=>$('cloud').innerHTML=t.replace('☁️',IC.cloud).replace('⚠️',IC.warn);
 try{$('me').value=localStorage.getItem('vb-me')||''}catch(e){}
 const me=()=>$('me').value.trim();
-let folded=true; // 出席狀況：全部收起/展開（預設收起）
+const opened=new Set(); // 出席狀況：目前展開的場次（預設全部收起）
 const wd=d=>'日一二三四五六'[new Date(d+'T00:00:00').getDay()];
 const md=d=>`${+d.slice(5,7)}/${+d.slice(8)}（${wd(d)}）`;
 let month=new Date()>=new Date('2027-02-01T00:00:00')?2:1;
@@ -145,9 +148,19 @@ const HOLIDAYS=['2027-01-01',...[4,5,6,7,8,9,10].map(i=>'2027-02-'+String(i).pad
 const inMonth=s=>+s.date.slice(5,7)===month;
 const sorted=()=>[...sessions].sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
 const who=(sid,st)=>rsvps.filter(r=>r.sid===sid&&r.st===st).map(r=>r.name);
+const chev=(s,open)=>`<button type="button" class="chev" data-tog="${esc(s.id)}" aria-expanded="${open}" aria-label="${md(s.date)} ${open?'收起':'展開'}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="#1f2150" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${open?'M6 15l6-6 6 6':'M6 9l6 6 6-6'}"/></svg></button>`;
+const groups=L=>[...new Set(L.map(x=>x.date))].map(d=>L.filter(x=>x.date===d));
+const whoRows=s=>Object.entries(LB).map(([k,v])=>{const w=who(s.id,k);return `<div class="who"><b>${v} ${w.length} 人</b> ${w.map(n=>`<span class="tag">${esc(n)}</span>`).join('')}</div>`}).join('');
+function myLabel(s){if(stat(s)==='off')return '<span class="mute">取消</span>';if(!me())return '<span class="mute">先選名字</span>';
+ const st=rsvps.find(r=>r.sid===s.id&&r.name===me())?.st;if(st)return LB[st];
+ const other=sessions.some(x=>x.date===s.date&&x.id!==s.id&&rsvps.some(r=>r.sid===x.id&&r.name===me()&&r.st==='yes'));return `<span class="mute">${other?'沒選':'還沒回覆'}</span>`}
+function dayCard(g){const k=g[0],open=opened.has(k.id),time=x=>`${esc(x.start)}–${esc(x.end)}`,same=g.every(x=>time(x)===time(k)),top=g.find(x=>stat(x)===dayStat(g));
+ const title=`${md(k.date)}${same?' '+time(k):''}`,link=x=>`${IC.pin} <a href="${esc(mapUrl(x.place,x.memo))}" target="_blank" rel="noopener" title="開啟地圖" style="color:inherit;text-underline-offset:3px">${esc(x.place)}</a>`;
+ return `<section class="card s day ${dayStat(g)}" id="s-${esc(k.id)}"${open?'':` data-tog="${esc(k.id)}"`}><div class="head" data-tog="${esc(k.id)}">${open?`<h3>${title} ${badge(top)}</h3>`:`<div><b>${title}</b> ${badge(top)}</div>`}${chev(k,open)}</div>${g.map(x=>{const t=(same?'':time(x)+' ')+link(x);
+  return open?`<div class="venue">${t}${near(x.place)}${stat(x)==='off'?' '+badge(x):''}${(x.memo||addr(x.place))?`<div class="mute">${esc(x.memo||addr(x.place))}</div>`:''}${whoRows(x)}</div>`:`<div class="vline"><div>${t}</div><div class="mine">${myLabel(x)}</div></div>`}).join('')}</section>`}
 function render(){
  let h=[...'日一二三四五六'].map(d=>`<div class="mute">${d}</div>`).join('')+'<div></div>'.repeat(new Date(2027,month-1,1).getDay());
- for(let i=1;i<=new Date(2027,month,0).getDate();i++){const d=`2027-0${month}-`+String(i).padStart(2,'0'),dow=new Date(2027,month-1,i).getDay(),day=sorted().filter(s=>s.date===d),n=day.length;
+ for(let i=1;i<=new Date(2027,month,0).getDate();i++){const d=`2027-0${month}-`+String(i).padStart(2,'0'),dow=new Date(2027,month-1,i).getDay(),all=sorted().filter(s=>s.date===d),day=all.some(x=>x.status==='on')?all.filter(x=>x.status==='on'):all,n=day.length;
   const st=!admin&&day.map(x=>rsvps.find(r=>r.sid===x.id&&r.name===me())?.st).find(Boolean);
   const match=MATCH.includes(d),vote=isVote(day),top=day.find(x=>stat(x)==='on')||day.find(x=>stat(x)!=='off')||day[0];
   h+=`<button type="button" data-d="${d}" class="${match?'match ':''}${HOLIDAYS.includes(d)||dow===0||dow===6?'we ':''}${n?'has d-'+dayStat(day):''}${picked.has(d)?' pick':''}" aria-label="${month}月${i}日${n?'，'+esc(day.map(x=>short(x.place)).join('、'))+'練球，'+STAT[dayStat(day)]:''}${match?'，比賽日':''}">${i}${match?'<small>比賽</small><small>'+IC.cup+'</small>':vote?day.filter(x=>stat(x)!=='off').slice(0,2).map(x=>`<small>${esc(short(x.place))}</small>`).join(''):n?`<small class="pl">${esc(short(top.place))}</small><small>${dayStat(day)==='off'?'取消':st?IC[st]:dayStat(day)==='wait'?'待定':IC.ball}</small>`:''}</button>`}
@@ -164,11 +177,11 @@ function render(){
  if(me()&&!ROSTER.includes(me()))$('me').value='';
  $('names').innerHTML='<option value="">請選擇</option>'+ROSTER.map(x=>`<option value="${x}">${x}</option>`).join('');$('names').value=me();
  const L=sorted().filter(inMonth);
- $('list').innerHTML=(L.length&&!admin?'<div class="row"><h2 style="margin:0;flex:1"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="#1f2150" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" style="vertical-align:calc(.36em - 10px);flex:none"><g fill="#c4a9e8" stroke="none"><ellipse cx="12" cy="16" rx="6" ry="5"/><circle cx="4.500" cy="11" r="2.600"/><circle cx="9" cy="6" r="2.700"/><circle cx="15" cy="6" r="2.700"/><circle cx="19.500" cy="11" r="2.600"/></g></svg> 出席狀況</h2><button type="button" data-fold="1">'+(folded?'全部展開':'全部收起')+'</button></div>':'')+(L.length?L.map(s=>{const mine=rsvps.find(r=>r.sid===s.id&&r.name===me())?.st;
-  if(folded&&!admin){const st=rsvps.find(r=>r.sid===s.id&&r.name===me())?.st;
-   return `<section class="card s mini ${stat(s)}" id="s-${esc(s.id)}"><div><b>${md(s.date)} ${esc(s.start)}–${esc(s.end)}</b> ${badge(s)}<div>${IC.pin} <a href="${esc(mapUrl(s.place,s.memo))}" target="_blank" rel="noopener" title="開啟地圖">${esc(s.place)}</a></div></div><div class="mine">${stat(s)==='off'?'<span class="mute">取消</span>':!me()?'<span class="mute">先選名字</span>':st?LB[st]:sessions.some(x=>x.date===s.date&&x.id!==s.id&&rsvps.some(r=>r.sid===x.id&&r.name===me()&&r.st==='yes'))&&isVote(sessions.filter(x=>x.date===s.date))?'<span class="mute">沒選</span>':'<span class="mute">還沒回覆</span>'}</div></section>`}
-  return `<section class="card s ${stat(s)}" id="s-${esc(s.id)}"><h3>${md(s.date)} ${esc(s.start)}–${esc(s.end)} ${badge(s)}</h3><div>${IC.pin} <a href="${esc(mapUrl(s.place,s.memo))}" target="_blank" rel="noopener" style="color:inherit;text-underline-offset:3px" title="開啟地圖">${esc(s.place)}</a>${near(s.place)}</div>${(s.memo||addr(s.place))?`<div class="mute">${esc(s.memo||addr(s.place))}</div>`:''}
-  ${Object.entries(LB).map(([k,v])=>{const w=who(s.id,k);return `<div class="who"><b>${v} ${w.length} 人</b> ${w.map(n=>`<span class="tag">${esc(n)}</span>`).join('')}</div>`}).join('')}
+ $('list').innerHTML=(L.length&&!admin?'<div class="row"><h2 style="margin:0;flex:1"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="#1f2150" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" style="vertical-align:calc(.36em - 10px);flex:none"><g fill="#c4a9e8" stroke="none"><ellipse cx="12" cy="16" rx="6" ry="5"/><circle cx="4.500" cy="11" r="2.600"/><circle cx="9" cy="6" r="2.700"/><circle cx="15" cy="6" r="2.700"/><circle cx="19.500" cy="11" r="2.600"/></g></svg> 出席狀況</h2><button type="button" data-fold="1">'+(groups(L).every(g=>opened.has(g[0].id))?'全部收起':'全部展開')+'</button></div>':'')+(L.length?(admin?L.map(s=>[s]):groups(L)).map(g=>{if(g.length>1)return dayCard(g);const s=g[0];const mine=rsvps.find(r=>r.sid===s.id&&r.name===me())?.st;
+  if(!opened.has(s.id)&&!admin){
+   return `<section class="card s mini ${stat(s)}" id="s-${esc(s.id)}" data-tog="${esc(s.id)}"><div><b>${md(s.date)} ${esc(s.start)}–${esc(s.end)}</b> ${badge(s)}<div>${IC.pin} <a href="${esc(mapUrl(s.place,s.memo))}" target="_blank" rel="noopener" title="開啟地圖">${esc(s.place)}</a></div></div><div class="mine">${myLabel(s)}</div>${chev(s,false)}</section>`}
+  return `<section class="card s ${stat(s)}" id="s-${esc(s.id)}">${admin?`<h3>${md(s.date)} ${esc(s.start)}–${esc(s.end)} ${badge(s)}</h3>`:`<div class="head" data-tog="${esc(s.id)}"><h3>${md(s.date)} ${esc(s.start)}–${esc(s.end)} ${badge(s)}</h3>${chev(s,true)}</div>`}<div>${IC.pin} <a href="${esc(mapUrl(s.place,s.memo))}" target="_blank" rel="noopener" style="color:inherit;text-underline-offset:3px" title="開啟地圖">${esc(s.place)}</a>${near(s.place)}</div>${(s.memo||addr(s.place))?`<div class="mute">${esc(s.memo||addr(s.place))}</div>`:''}
+  ${whoRows(s)}
   ${admin?`<div class="row" style="margin-top:10px;gap:6px">${Object.entries(STAT).map(([k,v])=>`<button type="button" data-status="${k}" data-id="${esc(s.id)}" class="${stat(s)===k?'on':''}" aria-pressed="${stat(s)===k}">${v}</button>`).join('')}</div>`:''}
   ${admin?`<div class="row" style="margin-top:10px;justify-content:flex-end"><button type="button" data-edit="${esc(s.id)}">${IC.edit} 修改</button><button type="button" data-del="${esc(s.id)}">${delArm===s.id?'再按一次刪除':IC.trash+' 刪除'}</button></div>`:''}</section>`}).join('')
  :`<div class="card mute">${loaded?month+' 月還沒有排練球 (｡•ᴗ•｡)':'讀取中…'}</div>`);
@@ -237,8 +250,10 @@ $('sheet').onclick=e=>{if(e.target===$('sheet')){openDay=null;return render()}
  if(d.who){$('me').value='';return setMe('')}
  if(d.n){$('me').value=d.n;return setMe(d.n)}
  if(d.st||d.vote||d.loc)act(e)};
-const act=async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
- if(d.fold){folded=!folded;render();return}
+const act=async e=>{
+ const t=e.target.closest('[data-tog]');if(t&&!e.target.closest('a')){const id=t.dataset.tog;opened.has(id)?opened.delete(id):opened.add(id);render();document.querySelector('#s-'+CSS.escape(id)+' .chev')?.focus({preventScroll:true});return}
+ const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.fold){const K=groups(sorted().filter(inMonth)).map(g=>g[0].id),all=K.every(id=>opened.has(id));K.forEach(id=>all?opened.delete(id):opened.add(id));render();return}
  if(d.vote||d.loc){await vote(d);return}
  if(!db)return;
  if(d.st){const name=me();if(!name){$('msg').textContent='先選「你是誰」喔。';$('whoami').scrollIntoView({block:'center'});return}
